@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuackPool PRO — Local API Router & Load Balancer</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Top Navigation & Control Bar -->
+    <header class="top-bar">
+      <!-- Left: Brand & Connection Meta -->
+      <div class="bar-section bar-start">
+        <div class="brand">
+          <div class="brand-orb">
+            <span class="orb-core"></span>
+            <span class="orb-ring"></span>
+          </div>
+          <div class="brand-info">
+            <div class="brand-name">
+              <span>QUACKPOOL</span>
+              <span class="badge-pro">PRO</span>
+            </div>
+            <div class="brand-meta">
+              <span class="meta-item copyable" id="ipBadge" title="Click to copy API endpoint">
+                <span class="status-dot"></span>
+                <span class="meta-text">127.0.0.1:8765/v1</span>
+                <span class="copy-hint">⎘</span>
+              </span>
+              <span class="meta-separator">•</span>
+              <span class="meta-item model-tag" title="Active Model">
+                <span class="meta-text">gemini-3.8-flash</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Dispatch Mode Control -->
+      <div class="bar-section bar-center">
+        <div class="segmented-control" id="modeSelector" role="tablist" aria-label="Load balancing mode">
+          <button class="segment-btn active" data-mode="round-robin" role="tab" aria-selected="true">
+            <span class="segment-dot"></span>
+            <span>Round robin</span>
+          </button>
+          <button class="segment-btn" data-mode="least-used" role="tab" aria-selected="false">
+            <span class="segment-dot"></span>
+            <span>Least used</span>
+          </button>
+          <button class="segment-btn" data-mode="random" role="tab" aria-selected="false">
+            <span class="segment-dot"></span>
+            <span>Random</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Primary Actions & Fleet Telemetry -->
+      <div class="bar-section bar-end">
+        <div class="fleet-status" title="Active fleet nodes in pool">
+          <span class="status-number ready-number" id="statReady">0</span>
+          <span class="status-slash">/</span>
+          <span class="status-number total-number" id="statTotal">0</span>
+          <span class="status-label">ready</span>
+        </div>
+
+        <button id="btnOpenAccounts" class="btn btn-secondary" title="Manage Gemini accounts and cookies">
+          <span class="btn-icon">⚙</span>
+          <span>Accounts</span>
+        </button>
+
+        <button id="btnSendTest" class="btn btn-primary" title="Send a load-balanced test chat request">
+          <span class="btn-icon">⚡</span>
+          <span>Send Test Request</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Visualizer Canvas Area -->
+    <main class="viewport-stage">
+      <canvas id="orbitalCanvas"></canvas>
+
+      <!-- Precision Telemetry HUD Tooltip -->
+      <div id="nodeTooltip" class="telemetry-tooltip"></div>
+
+      <!-- Stage Bottom Legend -->
+      <div class="stage-legend">
+        <div class="legend-chip">
+          <span class="chip-dot dot-sun"></span>
+          <span>Sol Core</span>
+        </div>
+        <div class="legend-chip">
+          <span class="chip-dot dot-ready"></span>
+          <span>Ready</span>
+        </div>
+        <div class="legend-chip">
+          <span class="chip-dot dot-working"></span>
+          <span>Working</span>
+        </div>
+        <div class="legend-chip">
+          <span class="chip-dot dot-cooldown"></span>
+          <span>Cooldown (429)</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Status / Event Console Ticker -->
+    <footer class="bottom-bar">
+      <div class="console-label">
+        <span class="pulse-beacon"></span>
+        <span>LIVE TELEMETRY</span>
+      </div>
+      <div class="console-feed" id="consoleFeed">
+        <span class="feed-item init">Observatory calibrated. QuackPool PRO gateway listening on 127.0.0.1:8765</span>
+      </div>
+      <div class="counter-badge">
+        <span class="counter-label">TOTAL REQUESTS:</span>
+        <span class="counter-value" id="statRequests">0</span>
+      </div>
+    </footer>
+
+    <!-- Account Management Modal -->
+    <div id="accountsModal" class="modal-backdrop">
+      <div class="modal-dialog">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div class="header-content">
+              <h3>Account Management</h3>
+              <p>Configure Gemini Web Session cookies for load-balanced routing</p>
+            </div>
+            <button id="btnCloseModal" class="modal-close" aria-label="Close dialog">&times;</button>
+          </div>
+
+          <div class="modal-body">
+            <!-- Add Account Form -->
+            <div class="form-panel">
+              <h4 class="panel-title">Add / Update Account</h4>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="inputAccId">Account ID</label>
+                  <input type="text" id="inputAccId" placeholder="e.g. acc_02 (auto if empty)" class="form-input" />
+                </div>
+                <div class="form-group">
+                  <label for="inputAccEmail">Google Account Email</label>
+                  <input type="email" id="inputAccEmail" placeholder="user@gmail.com" class="form-input" />
+                </div>
+                <div class="form-group full-width">
+                  <label for="inputPSID">__Secure-1PSID Cookie</label>
+                  <input type="password" id="inputPSID" placeholder="Paste __Secure-1PSID" class="form-input mono-font" />
+                </div>
+                <div class="form-group full-width">
+                  <label for="inputPSIDTS">__Secure-1PSIDTS Cookie</label>
+                  <input type="password" id="inputPSIDTS" placeholder="Paste __Secure-1PSIDTS" class="form-input mono-font" />
+                </div>
+              </div>
+              <div class="form-actions">
+                <button id="btnAddAccount" class="btn btn-primary btn-sm">
+                  <span>Save Account to Pool</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Accounts Table -->
+            <div class="table-panel">
+              <h4 class="panel-title">Active Account Pool</h4>
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Node</th>
+                      <th>Email</th>
+                      <th>Type</th>
+                      <th>Status</th>
+                      <th>Requests</th>
+                      <th>Cookies</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="accountsTableBody">
+                    <!-- Rendered dynamically -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="visualizer.js"></script>
+</body>
+</html>

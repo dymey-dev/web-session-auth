@@ -1,0 +1,13 @@
+[
+  {
+    "id": "acc_01",
+    "email": "myaccount@gmail.com",
+    "type": "WEB",
+    "status": "ready",
+    "requestCount": 0,
+    "cookies": {
+      "__Secure-1PSID": "g.a000xxxx...",
+      "__Secure-1PSIDTS": "sidts-xxxx..."
+    }
+  }
+]

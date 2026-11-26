@@ -1,0 +1,26 @@
+{
+  "name": "quackpool-pro",
+  "version": "1.0.0",
+  "description": "QuackPool PRO - Local API Router & Load Balancer for Gemini Web Sessions (OpenAI-compatible)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --max-http-header-size=131072 server.js",
+    "dev": "node --max-http-header-size=131072 --watch server.js"
+  },
+  "keywords": [
+    "gemini",
+    "load-balancer",
+    "openai-proxy",
+    "reverse-proxy",
+    "web-session"
+  ],
+  "author": "QuackPool PRO",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "undici": "^8.12.3",
+    "ws": "^8.18.0"
+  }
+}
