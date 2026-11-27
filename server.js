@@ -466,15 +466,10 @@ app.post('/v1/audio/transcriptions', upload.single('file'), async (req, res) => 
       });
     }
 
-    const scriptPath = path.join(__dirname, 'gemini_transcribe.py');
+    const scriptPath = path.join(__dirname, 'transcribe_engine.js');
     const tempOut = path.join(uploadDir, `out_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.srt`);
 
-    const pythonBin = process.platform === 'win32' ? 'python' : 'python3';
     const pyArgs = [scriptPath, targetFile, '-o', tempOut];
-
-    if (model) {
-      pyArgs.push('-m', model);
-    }
 
     const eff = (thinking_level || reasoning_effort || '').toLowerCase();
     if (eff) {
@@ -483,18 +478,13 @@ app.post('/v1/audio/transcriptions', upload.single('file'), async (req, res) => 
 
     if (gender_tags === false || gender_tags === 'false' || gender_tags === 'no') {
       pyArgs.push('--no-gender');
-    } else {
-      pyArgs.push('--gender');
     }
 
     if (language) {
       pyArgs.push('-l', language);
     }
-    if (prompt) {
-      pyArgs.push('-p', prompt);
-    }
 
-    const py = spawn(pythonBin, pyArgs);
+    const py = spawn('node', pyArgs);
 
     let stderr = '';
     py.stderr.on('data', d => { stderr += d.toString(); });

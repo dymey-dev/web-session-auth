@@ -1,0 +1,15 @@
+# Gemini Web Session Authentication & API Gateway
+gemini-webapi>=2.1.1
+fastapi>=0.115.0
+uvicorn>=0.23.0
+pydantic>=2.10.0
+rich>=13.9.0
+requests>=2.31.0
+
+# Precision Acoustic Subtitle Pipeline
+faster-whisper>=1.2.0
+soundfile>=0.14.0
+scipy>=1.15.0
+numpy>=2.0.0
+torch>=2.0.0
+torchaudio>=2.0.0

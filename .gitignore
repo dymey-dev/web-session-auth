@@ -28,3 +28,11 @@ yarn-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Media & Transcription Caches
+temp_chunks/
+*.wav
+*.m4a
+*.srt
+test_*
+

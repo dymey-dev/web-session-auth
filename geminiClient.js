@@ -4,10 +4,18 @@
  */
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 try {
   const { Agent, setGlobalDispatcher } = require('undici');
-  setGlobalDispatcher(new Agent({ maxHeaderSize: 131072 }));
+  setGlobalDispatcher(new Agent({
+    maxHeaderSize: 131072,
+    pipelining: 0,
+    connect: { timeout: 60000 },
+    headersTimeout: 60000,
+    bodyTimeout: 120000
+  }));
 } catch (e) {
   // If undici is not installed, continue with system defaults
 }
@@ -108,6 +116,54 @@ class GeminiWebClient {
   }
 
   /**
+   * Upload audio/video/image file directly to Google Gemini content-push endpoint
+   */
+  async uploadFile(account, filePath, retries = 2) {
+    if (!fs.existsSync(filePath)) {
+      throw new Error(`File not found for upload: ${filePath}`);
+    }
+
+    const cookieHeader = this.buildCookieHeader(account.cookies);
+    const fileName = path.basename(filePath);
+    const fileBuffer = fs.readFileSync(filePath);
+
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const fd = new FormData();
+        fd.append('file', new Blob([fileBuffer]), fileName);
+
+        const res = await fetch('https://content-push.googleapis.com/upload', {
+          method: 'POST',
+          headers: {
+            'Cookie': cookieHeader,
+            'Push-ID': 'feeds/mcudyrk2a4khkz',
+            'Origin': 'https://gemini.google.com',
+            'Referer': 'https://gemini.google.com/'
+          },
+          body: fd
+        });
+
+        if (!res.ok) {
+          throw new Error(`Google content-push upload failed with status ${res.status}: ${await res.text()}`);
+        }
+
+        const fileId = (await res.text()).trim();
+        if (fileId.startsWith('<html>')) {
+          throw new Error(`Google content-push returned error response: ${fileId}`);
+        }
+
+        return { fileId, fileName };
+      } catch (err) {
+        if (attempt < retries) {
+          await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
+  /**
    * Send prompt to Gemini Web
    */
   async sendMessage(account, prompt, options = {}) {
@@ -126,10 +182,16 @@ class GeminiWebClient {
     const cookieHeader = this.buildCookieHeader(account.cookies);
     const reqId = Math.floor(Math.random() * 900000) + 100000;
 
+    let fileData = options.fileData || null;
+    if (!fileData && options.filePath) {
+      const up = await this.uploadFile(account, options.filePath);
+      fileData = [[[up.fileId], up.fileName]];
+    }
+
     // Gemini stream RPC payload structure with Temporary Chat Flag (index 45 = 1)
     // to strictly prevent saving chat history in the Gemini browser interface
     const innerReq = new Array(81).fill(null);
-    innerReq[0] = [prompt, 0, null, null, null, null, 0];
+    innerReq[0] = [prompt, 0, null, fileData, null, null, 0];
     innerReq[1] = ['en'];
     innerReq[2] = ['', '', '', null, null, []];
     innerReq[6] = [1];
@@ -194,28 +256,46 @@ class GeminiWebClient {
       'x-goog-ext-525005358-jspb': JSON.stringify([uuidVal, 1])
     };
 
-    const res = await fetch(endpointUrl, {
-      method: 'POST',
-      headers,
-      body: bodyParams.toString()
-    });
+    let responseText = '';
+    const maxRetries = 2;
 
-    if (res.status === 429) {
-      const err = new Error(`Gemini Web Rate Limit (429) on ${account.id}`);
-      err.status = 429;
-      err.code = 'RATE_LIMIT';
-      throw err;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const res = await fetch(endpointUrl, {
+          method: 'POST',
+          headers,
+          body: bodyParams.toString(),
+          signal: AbortSignal.timeout(45000)
+        });
+
+        if (res.status === 429) {
+          const err = new Error(`Gemini Web Rate Limit (429) on ${account.id}`);
+          err.status = 429;
+          err.code = 'RATE_LIMIT';
+          throw err;
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          this.tokenCache.delete(account.id);
+          const err = new Error(`Gemini Web Auth error (${res.status}) on ${account.id}`);
+          err.status = res.status;
+          err.code = 'AUTH_EXPIRED';
+          throw err;
+        }
+
+        responseText = await res.text();
+        break;
+      } catch (err) {
+        if (err.status === 429 || err.code === 'RATE_LIMIT' || err.code === 'AUTH_EXPIRED') {
+          throw err;
+        }
+        if (attempt < maxRetries) {
+          await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+          continue;
+        }
+        throw err;
+      }
     }
-
-    if (res.status === 401 || res.status === 403) {
-      this.tokenCache.delete(account.id);
-      const err = new Error(`Gemini Web Auth error (${res.status}) on ${account.id}`);
-      err.status = res.status;
-      err.code = 'AUTH_EXPIRED';
-      throw err;
-    }
-
-    const responseText = await res.text();
 
     // Auto-Purge: extract conversation ID and asynchronously delete from Google server
     const cidMatch = responseText.match(/"(c_[a-f0-9]{16})"/);
